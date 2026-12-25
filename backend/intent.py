@@ -71,6 +71,9 @@ def classify(text):
             return {**plain, "provider": "rules"}
         try:
             found = parse(_space(text))
+            if plain["intent"] not in ("unclear", found["intent"]):
+                # Two readers see different things. Money is involved, so ask a person instead of guessing.
+                return {"intent": "unclear", "retry_after": None, "provider": "disagree"}
             return {**found, "provider": "neverlost_8b"}
         except Exception as e:
             print("model unavailable, using rules:", type(e).__name__)
