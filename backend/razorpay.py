@@ -7,7 +7,7 @@ def base(): return os.environ.get("RAZORPAY_API", "https://api.razorpay.com/v1")
 def mode_of(key_id):
     m = re.fullmatch(r"rzp_(test|live)_\w+", key_id)
     if not m:
-        raise RazorpayError("This is not a Razorpay key ID. It starts with rzp_test_ or rzp_live_.")
+        raise RazorpayError("This is not the key ID. Do not use the name of the secret. Copy the value under Public keys in Razorpay, which starts with rzp_test_ or rzp_live_.")
     return m.group(1)
 
 class Client:

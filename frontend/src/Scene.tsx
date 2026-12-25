@@ -170,20 +170,28 @@ function start(cv: HTMLCanvasElement, o: Opts): Live | null {
 }
 
 const Flat = () => <svg className="flatmark" viewBox="-4 -4 128 68" aria-hidden="true"><path d="M0 30C20 0 40 0 60 30S100 60 120 30" /><path d="M0 30C20 60 40 60 60 30S100 0 120 30" /></svg>;
+/* Phones drop 3D pictures when you switch to another app. Come back with a new canvas, and use the flat logo only if that keeps failing. */
+function useScene(opts: () => Omit<Opts, "still"> | null) {
+  const cv = useRef<HTMLCanvasElement>(null), live = useRef<Live | null>(null), [turnNo, setTurn] = useState(0), [flat, setFlat] = useState(false), quick = useRef(0);
+  useEffect(() => {
+    const c = cv.current, o = opts(); if (!c || !o) return;
+    const born = Date.now(); let wait = 0;
+    const again = () => { if (document.hidden) return; document.removeEventListener("visibilitychange", again); wait = window.setTimeout(() => setTurn((n) => n + 1), 250); };
+    const gone = () => { if (Date.now() - born < 3000 && ++quick.current > 3) { setFlat(true); return; } document.addEventListener("visibilitychange", again); again(); };
+    c.addEventListener("gone", gone);
+    live.current = start(c, { ...o, still: matchMedia("(prefers-reduced-motion: reduce)").matches }); if (!live.current) setFlat(true);
+    return () => { clearTimeout(wait); document.removeEventListener("visibilitychange", again); c.removeEventListener("gone", gone); live.current?.stop(); live.current = null; };
+  }, [turnNo]);
+  return { cv, live, flat, turnNo };
+}
 /** Moving background. Give it `mark` (an element placed over it) and the 3D logo is drawn there. `kick` spins the logo each time it changes. */
 export function Backdrop({ mark, kick = 0 }: { mark?: RefObject<HTMLElement | null>; kick?: number }) {
-  const cv = useRef<HTMLCanvasElement>(null), live = useRef<Live | null>(null), [flat, setFlat] = useState(false);
-  useEffect(() => {
-    const c = cv.current!, gone = () => setFlat(true); c.addEventListener("gone", gone);
-    live.current = start(c, { back: true, mark: mark?.current, small: false, still: matchMedia("(prefers-reduced-motion: reduce)").matches }); if (!live.current) setFlat(true);
-    return () => { c.removeEventListener("gone", gone); live.current?.stop(); };
-  }, []);
+  const { cv, live, flat, turnNo } = useScene(() => ({ back: true, mark: mark?.current, small: false }));
   useEffect(() => { if (kick) live.current?.kick(); }, [kick]);
-  return <><canvas ref={cv} className="backdrop" aria-hidden="true" hidden={flat} />{flat && mark && <div className="flatwrap"><Flat /></div>}</>;
+  return flat ? (mark ? <div className="flatwrap"><Flat /></div> : null) : <canvas key={turnNo} ref={cv} className="backdrop" aria-hidden="true" />;
 }
 /** The small 3D logo beside the name. */
 export function Mark() {
-  const cv = useRef<HTMLCanvasElement>(null), [flat, setFlat] = useState(false);
-  useEffect(() => { const c = cv.current!, gone = () => setFlat(true); c.addEventListener("gone", gone); const l = start(c, { back: false, mark: c, small: true, still: matchMedia("(prefers-reduced-motion: reduce)").matches }); if (!l) setFlat(true); return () => { c.removeEventListener("gone", gone); l?.stop(); }; }, []);
-  return <span className="mark" aria-hidden="true"><canvas ref={cv} hidden={flat} />{flat && <Flat />}</span>;
+  const { cv, flat, turnNo } = useScene(() => ({ back: false, mark: cv.current, small: true }));
+  return <span className="mark" aria-hidden="true">{flat ? <Flat /> : <canvas key={turnNo} ref={cv} />}</span>;
 }
