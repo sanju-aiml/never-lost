@@ -74,13 +74,13 @@ def classify(text):
             if plain["intent"] not in ("unclear", found["intent"]):
                 # Two readers see different things. Money is involved, so ask a person instead of guessing.
                 return {"intent": "unclear", "retry_after": None, "provider": "disagree"}
-            return {**found, "provider": "neverlost_8b"}
+            return {**found, "provider": "bujji"}
         except Exception as e:
             print("model unavailable, using rules:", type(e).__name__)
             return {**plain, "provider": "rules"}
     try:
-        if provider == "neverlost_8b":
-            r = httpx.post(os.environ["NEVERLOST_8B_URL"], json={"text": text}, timeout=15)
+        if provider == "bujji":
+            r = httpx.post(os.environ["BUJJI_URL"], json={"text": text}, timeout=15)
             return {**parse(r.raise_for_status().json()), "provider": provider}
         if provider == "llm_api":
             r = httpx.post(os.environ["LLM_API_URL"], timeout=15,

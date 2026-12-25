@@ -184,7 +184,7 @@ def fake_space(monkeypatch, answer, status=200):
 
 def test_model_answer_is_used(monkeypatch):
     i, seen = fake_space(monkeypatch, 'event: heartbeat\ndata: null\n\nevent: complete\ndata: ["{\\"intent\\": \\"needs_time\\", \\"retry_after\\": \\"month end\\"}"]\n\n')
-    assert i.classify("jeetham padali") == {"intent": "needs_time", "retry_after": "month end", "provider": "neverlost_8b"}
+    assert i.classify("jeetham padali") == {"intent": "needs_time", "retry_after": "month end", "provider": "bujji"}
     assert i.classify("stop messaging me")["provider"] == "rules" and len(seen) == 1
     assert i.classify("Nenu already pay chesanu") == {"intent": "unclear", "retry_after": None, "provider": "disagree"}
 
