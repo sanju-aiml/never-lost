@@ -263,3 +263,15 @@ def test_quick_chat_never_waits_for_the_model(shop, monkeypatch):
     ask = lambda t: shop.post("/api/chat", json={"text": t, "quick": True}).json()
     assert ask("nenu already pay chesanu") | {"reply": 0} == {"intent": "already_paid", "retry_after": None, "provider": "rules", "final": False, "reply": 0}
     assert ask("hi")["final"] and ask("stop messaging me")["final"]
+
+@pytest.mark.parametrize("text,want", [("Bill lo thappu undhi", "dispute"), ("bill lo tappu undi", "dispute"), ("Naku salary paddaaka istha", "needs_time"), ("Ha naku time kavaali", "needs_time"),
+    ("Nenu already pay chesanu", "already_paid"), ("repu kadathanu", "needs_time"), ("Asalu na dabbulu ela vasthai", "unclear"), ("Inkoti UPI tho pay cheyacha", "change_method"), ("messages pampakandi", "stop_contact")])
+def test_everyday_spellings(text, want):
+    from backend import intent as i
+    assert i._rules(text)["intent"] == want
+
+def test_model_cannot_invent_a_payment(monkeypatch):
+    from backend import intent as i
+    monkeypatch.setenv("INTENT_PROVIDER", "neverlost_space"); monkeypatch.setattr(i, "_space", lambda t: {"intent": "already_paid", "retry_after": None})
+    for t in ("Asalu na dabbulu ela vasthai", "Bill lo thappu undhi", "idi enti"): assert i.classify(t)["intent"] == "unclear", t
+    for t in ("nenu nిన్న చెల్లించాను", "amount debit ayyindi", "maine kal hi bhej diya, payment ho gaya"): assert i.classify(t)["intent"] == "already_paid", t

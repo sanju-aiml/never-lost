@@ -14,9 +14,9 @@ RULES = [
                      r"no more reminder|remove my number|number (delete|teese|hata)|(messages?|calls?|contact) (pamp|chey|chei)\w*(akandi|oddu|avaddu|yoddu)|"
                      r"aapandi|visigincha|mat (karo|karna|bhej)|pareshan|పంపవద్దు|చేయవద్దు|ఆపండి|मत कर|मत भेज"),
     ("dispute", r"never ordered|did(n.?t| not) (order|authori|buy)|refund|wrong (item|amount|charge|product)|charge is wrong|damaged|cancel|charged? (me )?twice|"
-                r"order chey+aledu|raledu|tappu|naa bill kaadu|galat|toota|nahi kiya|రీఫండ్|ఆర్డర్ చేయలేదు|తప్పు|रिफंड|गलत|नहीं किया"),
+                r"order chey+aledu|raledu|tappu|na+ bill kadu|naa bill kaadu|(nenu|memu) (order|konal|theesuk)\w* ?(cheyal|ledu|le)|bill (ekkuva|jyada|zyada|too (high|much))|galat|toota|nahi kiya|రీఫండ్|ఆర్డర్ చేయలేదు|తప్పు|रिफंड|गलत|नहीं किया"),
     ("needs_time", r"(will|can) (pay|clear)[^.]*(tomorrow|later|week|monday|salary|days|\d)|(few|couple of|some|more) (days|time)|remind me|not possible now|salary|jeetham|"
-                   r"(repu|varam|rojula|ellundi|taruvata|tarvata|1st).*(chestha|istha|kad[ah]?tha|kattestha|kadatanu|pay)|time (iv|kav|do|chah)|dabbulu lev|"
+                   r"(repu|varam|rojula|ellundi|taruvata|tarvata|1st).*(chestha|istha|kad[ah]?tha|kattestha|kadatanu|pay)|time (iv|kav|do|chah)|dabbulu lev|padd?a+ka (ist|pay|kad)|konchem (time|agan|aagan)|"
                    r"paise nahi|month end|(kal|hafte|baad).*(dunga|karunga|kar dunga|doonga)|రేపు|వచ్చే వారం|గుర్తు చేయ|कल.*(दूंगा|करूंगा)|याद दिला|अगले हफ्ते"),
     ("already_paid", r"already (pay|paid|sent|done)|have paid|i paid|payment (is )?(done|success|complete|ayip|ayyi|ho gay|ho chuk|kar diya)|pay chesa(nu|sanu)?|kattesa|"
                      r"debit(ed)? (ay|from|ho)|cut ay|got debited|receipt|success(ful)? (chup|ani|dikha)|kat gay|kar diya|pay kiya|money sent|చెల్లించాను|కట్ అయ|कर दिया|कट (गए|चुके)"),
@@ -28,12 +28,16 @@ WHEN = (r"(day after tomorrow|tomorrow|tonight|next (?:week|month)|on monday|mon
 
 def _rules(text):
     t = text.lower()
+    # Telugu and Hindi in English letters have many spellings: thappu or tappu, undhi or undi.
+    plain = re.sub(r"aa+", "a", re.sub(r"([td])h", r"\1", t))
     for name, pattern in RULES:
-        if re.search(pattern, t):
+        if re.search(pattern, t) or re.search(pattern, plain):
             when = re.search(WHEN, t) if name == "needs_time" else None
             return {"intent": name, "retry_after": when.group(1) if when else None}
     return {"intent": "unclear", "retry_after": None}
 
+# "Already paid" stops the reminders, so the words must really say that money was paid.
+PAID = r"\bpaid\b|\bpay(ment)? ?(ch|ay|ho|kar|kiy|done|succ|comp|was|is)|katt?e?s|katt?an|chellinch|debit|deduct|\bcut\b|kat ga|receipt|success|sent|transfer|done|ayip|చెల్లించ|కట్ట|కట్ అ|పే చే|భుగ|दिया|दी|चुका|चुके|कट|भुगतान|payment"
 def parse(raw):
     """Anything that does not match the schema becomes 'unclear', which goes to a person."""
     try:
@@ -76,7 +80,7 @@ def classify(text):
             return {**plain, "provider": "rules"}
         try:
             found = parse(_space(text))
-            if plain["intent"] not in ("unclear", found["intent"]):
+            if plain["intent"] not in ("unclear", found["intent"]) or (found["intent"] == "already_paid" and not re.search(PAID, text.lower())):
                 # Two readers see different things. Money is involved, so ask a person instead of guessing.
                 return {"intent": "unclear", "retry_after": None, "provider": "disagree"}
             return {**found, "provider": "bujji"}
