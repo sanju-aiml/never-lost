@@ -26,48 +26,6 @@ function useCanvas(draw: (c: CanvasRenderingContext2D, w: number, h: number, t: 
   return ref;
 }
 
-/** Banknote rosette whose threads snap where you tap, then tie themselves back. */
-export function Rosette() {
-  const cut = useRef({ angle: -0.7, at: -1 });
-  const ref = useCanvas((c, w, h, t) => {
-    const s = cut.current;
-    if (s.at < 0) s.at = t;
-    let age = t - s.at;
-    if (age > 9) { s.at = t; s.angle += 2.1; age = 0; }
-    const open = still() ? 0 : age < 0.35 ? age / 0.35 : age < 2 ? 1 : Math.max(0, 1 - (age - 2) / 2.4);
-    const gap = open * open * (3 - 2 * open);
-    const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.36;
-    const colors = ["#f2b705", "#7fc4c4", "#e2719f"];
-    for (let k = 0; k < 21; k++) {
-      const layer = k % 3, ph = (k / 21) * Math.PI * 2;
-      c.beginPath();
-      let pen = false;
-      for (let i = 0; i <= 420; i++) {
-        const a = (i / 420) * Math.PI * 2;
-        let d = Math.atan2(Math.sin(a - s.angle), Math.cos(a - s.angle));
-        const width = gap * (0.2 + 0.13 * Math.sin(k * 5.3));
-        if (Math.abs(d) < width) { pen = false; continue; }
-        const near = gap * Math.exp(-Math.pow((Math.abs(d) - width) / 0.16, 2));
-        const r = R * (0.72 + 0.2 * Math.sin([6, 8, 10][layer] * a + ph + t * 0.12 * (layer - 1)) + 0.13 * Math.sin(2 * a + ph))
-          + near * (Math.sin(k * 2.4 + t * 5) * 24 + (k - 10) * 3.4);
-        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-        pen ? c.lineTo(x, y) : c.moveTo(x, y); pen = true;
-      }
-      c.strokeStyle = colors[layer]; c.globalAlpha = 0.72; c.lineWidth = 1.1; c.stroke();
-    }
-    const tie = age > 4.3 && age < 5.6 && !still() ? 1 - (age - 4.3) / 1.3 : 0;
-    if (tie) {
-      c.globalAlpha = tie; c.strokeStyle = "#f2b705"; c.lineWidth = 2.5; c.beginPath();
-      c.arc(cx + Math.cos(s.angle) * R * 0.75, cy + Math.sin(s.angle) * R * 0.75, 12 + (1 - tie) * 60, 0, 7); c.stroke();
-    }
-    c.globalAlpha = 1;
-  });
-  return <canvas ref={ref} className="rosette" aria-hidden="true" onPointerDown={(e) => {
-    const b = e.currentTarget.getBoundingClientRect();
-    cut.current = { angle: Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2), at: -1 };
-  }} />;
-}
-
 export type Flow = { stage: number; result: "none" | "good" | "bad" | "soft" };
 /** Five-stage thread. A coin runs along it and the thread snaps wherever the payment is stopped. */
 export function Band({ flow }: { flow: Flow }) {

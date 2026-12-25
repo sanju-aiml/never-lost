@@ -13,6 +13,7 @@ import { Customers, Proof, Reports, Settings } from "./More";
 import Payment from "./Payment";
 import Payments from "./Payments";
 import Chat from "./Chat";
+import { Mark } from "./Scene";
 import { A, Toast } from "./ui";
 
 const NAV = [["", "Home"], ["payments", "Payments"], ["customers", "Customers"], ["reports", "Reports"], ["settings", "Settings"]];
@@ -25,7 +26,7 @@ function App() {
   const toast = useCallback((t: string, bad?: boolean) => setNote({ t, bad, id: Date.now() }), []);
   useEffect(() => { if (note) { const t = setTimeout(() => setNote(null), 5000); return () => clearTimeout(t); } }, [note]);
   const body = open ? <Customer token={arg} /> : down && !me ? <div className="empty tall"><p>{down}</p><button className="btn" onClick={load}>Try again</button></div> : me === undefined ? <Splash /> : (page === "chat" || page === "try" || (!me && page === "")) ? <Chat me={me ?? null} reload={load} /> : !me || page === "join" ? <Login onIn={load} invite={page === "join" ? arg : undefined} /> : <>
-    <header><A className="brand" to="/">NEVER LOST</A><nav aria-label="Main">{NAV.map(([k, n]) => { const on = page === k || (!k && (page === "home" || page === "login")) || (k === "payments" && page === "payment") || (k === "reports" && page === "proof"); return <A key={k} to={"/" + k} aria-current={on ? "page" : undefined}>{on && <motion.span layoutId="nav" className="nav-bg" />}<span>{n}</span></A>; })}</nav>
+    <header><A className="brand" to="/"><Mark />NEVER LOST</A><nav aria-label="Main">{NAV.map(([k, n]) => { const on = page === k || (!k && (page === "home" || page === "login")) || (k === "payments" && page === "payment") || (k === "reports" && page === "proof"); return <A key={k} to={"/" + k} aria-current={on ? "page" : undefined}>{on && <motion.span layoutId="nav" className="nav-bg" />}<span>{n}</span></A>; })}</nav>
       <div className="me"><span>{me.shop}</span><button onClick={async () => { await api("/logout", "POST").catch(() => {}); setMe(null); }}>Log out</button></div></header>
     {me.connected && me.mode === "test" && <p className="synthetic">Test mode. No real money moves.</p>}
     <main className="page" key={path + me.mode}>{page === "" || page === "home" || page === "login" ? <Home me={me} reload={load} /> : page === "payments" ? <Payments /> : page === "payment" && +arg ? <Payment id={+arg} me={me} /> : page === "customers" ? <Customers /> : page === "reports" ? <Reports me={me} /> : page === "proof" ? <Proof /> : page === "settings" ? <Settings me={me} reload={load} /> : <div className="empty"><p>This page does not exist.</p><A className="btn" to="/">Go home</A></div>}</main></>;

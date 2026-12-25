@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { api, CAUSE, INTENT, KIND, RULE, rupees, when, who, type Case, type Guardian, type Me } from "./api";
+import { Backdrop } from "./Scene";
 import { Band, type Flow } from "./Thread";
 import { A, Money, Status, useAct, useLoad, Wait } from "./ui";
 
@@ -27,7 +28,7 @@ export default function Home({ me, reload }: { me: Me; reload: () => void }) {
   });
   const names = ["Failed", cur && flow.stage >= 1 ? CAUSE[cur.cause] : "Cause", "Plan", flow.result === "bad" ? "Guardian held it" : "Guardian check", flow.result === "good" ? "Message sent" : "Message"];
   return <>
-    <section className="stage"><div className="stage-head"><div><h1><Money value={t.recovered} /> recovered</h1>
+    <section className="stage"><Backdrop /><div className="stage-head"><div><h1><Money value={t.recovered} /> recovered</h1>
       <p>{t.total ? `${t.paid} payment${t.paid === 1 ? "" : "s"} came back. ${rupees(t.open_amount)} still open in ${t.open}.` : "Your recovered money will show here."}</p></div>
       <div className="actions"><A className="btn ghost" to="/chat">Practice chat</A>{me.connected && <button className="btn ghost" disabled={!!busy} onClick={() => act("sync", async () => { const r = await api("/sync", "POST", { days: me.synced_at ? 7 : 30 }); toast(r.added ? `${r.added} failed payment${r.added === 1 ? "" : "s"} added` : r.checked ? "No new failed payments" : "No payments in this Razorpay account yet"); await again(); reload(); })}>{busy === "sync" ? "Checking Razorpay" : "Check Razorpay"}</button>}</div></div>
       <Band flow={flow} /><ol className="stops">{names.map((n, i) => <li key={i} className={(i <= flow.stage ? "past" : "") + (i === flow.stage ? " now" : "") + (flow.result === "bad" && i === 3 ? " bad" : "")}>{n}</li>)}</ol>

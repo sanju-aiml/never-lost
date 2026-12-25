@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, rupees } from "./api";
-import { Rosette } from "./Thread";
+import { Backdrop } from "./Scene";
 import { useLoad, Wait } from "./ui";
 
 const W: Record<string, Record<string, string>> = {
@@ -20,6 +20,7 @@ const say_ = (text: string, lang: string) => { const m = SAID.find((x) => text.i
 const day = (n: number) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-CA");
 
 export default function Customer({ token }: { token: string }) {
+  const mark = useRef<HTMLDivElement>(null);
   const [lang, setLang] = useState(navigator.language.startsWith("te") ? "te" : navigator.language.startsWith("hi") ? "hi" : "en"), t = W[lang];
   const { data, error, again } = useLoad(() => api<any>(`/public/${token}`), [token]), [text, setText] = useState(""), [date, setDate] = useState(""), [busy, setBusy] = useState(false), [bad, setBad] = useState("");
   if (!data) return <main className="cust"><Wait error={error} again={again} /></main>;
@@ -27,7 +28,7 @@ export default function Customer({ token }: { token: string }) {
   const held = !data.paid && !data.pay_url && data.replies.length > 0;
   return <main className="cust" lang={lang}><header className="cust-top"><b>{data.shop}</b><div className="langs">{[["en", "English"], ["te", "తెలుగు"], ["hi", "हिन्दी"]].map(([k, n]) => <button key={k} aria-pressed={lang === k} onClick={() => setLang(k)}>{n}</button>)}</div></header>
     {data.test && <p className="synthetic">{t.test}</p>}
-    <section className={"cust-card" + (data.paid ? " ok" : "")}><div className="cust-art"><Rosette /></div><h1>{data.paid ? t.done : t.t}</h1><p className="cust-sum num">{rupees(data.amount)}</p><p>{data.item}</p>{data.paid ? <p>{t.none}</p> : <><p>{held ? t.hold : t.d}</p>{data.pay_url ? <a className="btn big" href={data.pay_url}>{t.pay}</a> : !held && <p>{t.nolink}</p>}</>}</section>
+    <section className={"cust-card" + (data.paid ? " ok" : "")}><Backdrop mark={mark} kick={data.paid ? 1 : 0} /><div className="cust-art" ref={mark} /><h1>{data.paid ? t.done : t.t}</h1><p className="cust-sum num">{rupees(data.amount)}</p><p>{data.item}</p>{data.paid ? <p>{t.none}</p> : <><p>{held ? t.hold : t.d}</p>{data.pay_url ? <a className="btn big" href={data.pay_url}>{t.pay}</a> : !held && <p>{t.nolink}</p>}</>}</section>
     {!data.paid && <section className="cust-talk"><h2>{t.q}</h2><div className="talk free"><AnimatePresence initial={false}>{data.replies.map((r: any, i: number) => <motion.p key={i} className={r.who === "customer" ? "customer" : "us"} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>{r.who === "shop" ? say_(r.text, lang) : r.text}</motion.p>)}</AnimatePresence></div>
       <div className="choices"><button disabled={busy} onClick={() => say({ choice: "already_paid" })}>{t.paid}</button><button disabled={busy} aria-expanded={!!date} onClick={() => setDate(date ? "" : day(3))}>{t.time}</button><button disabled={busy} onClick={() => say({ choice: "dispute" })}>{t.wrong}</button><button disabled={busy} onClick={() => say({ choice: "stop_contact" })}>{t.stop}</button></div>
       {date && <form className="inline" onSubmit={(e) => { e.preventDefault(); say({ choice: "needs_time", date }); }}><label>{t.date}<input type="date" required min={day(1)} max={day(45)} value={date} onChange={(e) => setDate(e.target.value)} /></label><button className="btn" disabled={busy}>{t.send}</button></form>}

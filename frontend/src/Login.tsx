@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, go } from "./api";
-import { Rosette } from "./Thread";
+import { Backdrop } from "./Scene";
 import { A, copy } from "./ui";
 
 type Mode = "login" | "signup" | "recover";
@@ -30,7 +30,8 @@ export function Account({ onIn, invite, chat }: { onIn: () => void; invite?: str
 }
 
 export default function Login({ onIn, invite }: { onIn: () => void; invite?: string }) {
-  return <main className="login"><section className="login-art"><Rosette /><div className="login-words"><p className="brand">NEVER LOST</p><h1>A failed payment is a broken thread. Tie it back.</h1>
+  const mark = useRef<HTMLDivElement>(null);
+  return <main className="login"><section className="login-art"><Backdrop mark={mark} /><div className="login-mark" ref={mark} /><div className="login-words"><p className="brand">NEVER LOST</p><h1>A failed payment is a broken thread. Tie it back.</h1>
     <p>Connect Razorpay. See every payment that failed, send one safe link, and keep proof of what came back.</p></div></section>
     <section className="login-form"><Account onIn={onIn} invite={invite} />{!invite && <A className="btn quiet" to="/chat">Open the chat</A>}</section></main>;
 }
