@@ -166,3 +166,28 @@ def test_connect_explains_mistakes(shop, monkeypatch, key, secret, say):
 
 def test_connect_ignores_pasted_spaces(shop):
     assert shop.put("/api/settings/razorpay", json={"key_id": " rzp_test_abc\n", "key_secret": " good "}).status_code == 200
+
+def fake_space(monkeypatch, answer, status=200):
+    from fastapi import FastAPI, Response
+    a = FastAPI(); seen = []
+    @a.post("/gradio_api/call/classify")
+    def call(b: dict): seen.append(b["data"][0]); return Response('{"event_id":"e1"}', status, media_type="application/json")
+    @a.get("/gradio_api/call/classify/e1")
+    def stream(): return Response(answer, media_type="text/event-stream")
+    import threading, time, uvicorn
+    from backend import intent
+    s = uvicorn.Server(uvicorn.Config(a, port=0, log_level="error")); threading.Thread(target=s.run, daemon=True).start()
+    while not s.started: time.sleep(.02)
+    monkeypatch.setenv("INTENT_PROVIDER", "neverlost_space"); monkeypatch.setenv("NEVERLOST_SPACE", "x/y")
+    monkeypatch.setenv("NEVERLOST_SPACE_URL", f"http://127.0.0.1:{s.servers[0].sockets[0].getsockname()[1]}")
+    return intent, seen
+
+def test_model_answer_is_used(monkeypatch):
+    i, seen = fake_space(monkeypatch, 'event: heartbeat\ndata: null\n\nevent: complete\ndata: ["{\\"intent\\": \\"needs_time\\", \\"retry_after\\": \\"month end\\"}"]\n\n')
+    assert i.classify("jeetham padali") == {"intent": "needs_time", "retry_after": "month end", "provider": "neverlost_8b"}
+    assert i.classify("stop messaging me")["provider"] == "rules" and len(seen) == 1
+
+@pytest.mark.parametrize("answer,status", [("event: error\ndata: null\n\n", 200), ("", 200), ("", 503)])
+def test_model_down_falls_back_to_rules(monkeypatch, answer, status):
+    i, _ = fake_space(monkeypatch, answer, status)
+    assert i.classify("Nenu already pay chesanu") == {"intent": "already_paid", "retry_after": None, "provider": "rules"}
