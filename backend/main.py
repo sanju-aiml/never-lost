@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
-from . import engine as E, intent, ledger, planner, razorpay, vault
+from . import chat, engine as E, intent, ledger, planner, razorpay, vault
 from .db import tx, url
 
 app = FastAPI(title="NEVER LOST", docs_url=None, redoc_url=None, openapi_url=None)
@@ -409,13 +409,13 @@ def public_reply(token: str, b: Reply, request: Request):
     throttle("reply" + ip(request), 20)
     return E.reply(token, b.text.strip() or None, b.choice or None, b.date)
 
-class Try(BaseModel): text: str = Field(min_length=1, max_length=300)
-@app.post("/api/try")
-def try_reader(b: Try, request: Request):
-    """Public trial of the reply reader. Saves nothing. Limits protect the shared daily GPU time."""
-    throttle("try" + ip(request), 12); throttle("try-all", 60, 60)
-    t = time.perf_counter()
-    return intent.classify(b.text) | {"ms": round((time.perf_counter() - t) * 1000)}
+class Chat(BaseModel): text: str = Field(min_length=1, max_length=300)
+@app.post("/api/chat")
+def chat_reply(b: Chat, u=Depends(me)):
+    """Practice chat for logged-in people. Saves nothing and never touches a payment."""
+    if not b.text.strip(): raise HTTPException(400, "Write a message first.")
+    throttle(f"chat{u['id']}", 30); throttle("chat-all", 300, 60)
+    return chat.answer(b.text)
 
 @app.post("/api/hooks/{hook}")
 async def hooks(hook: str, request: Request):

@@ -193,7 +193,15 @@ def test_model_down_falls_back_to_rules(monkeypatch, answer, status):
     i, _ = fake_space(monkeypatch, answer, status)
     assert i.classify("Nenu already pay chesanu") == {"intent": "already_paid", "retry_after": None, "provider": "rules"}
 
-def test_public_trial_is_limited(monkeypatch):
-    c = TestClient(app)
-    assert c.post("/api/try", json={"text": "I already paid"}).json()["intent"] == "already_paid"
-    assert [c.post("/api/try", json={"text": "hi"}).status_code for _ in range(12)][-1] == 429
+def test_chat_needs_login_then_answers_in_same_language(shop):
+    assert TestClient(app).post("/api/chat", json={"text": "hi"}).status_code == 401
+    say = lambda t: shop.post("/api/chat", json={"text": t}).json()
+    assert say("Hi bro")["intent"] == "greet" and "Hello" in say("hello")["reply"]
+    assert "malli pay" in say("Nenu already pay chesanu")["reply"].lower()
+    assert "समय" not in say("maine payment kar diya hai")["reply"] and "Dobara" in say("maine payment kar diya hai")["reply"]
+    assert "చెల్లించకండి" in say("నేను ఈ ఆర్డర్ చేయలేదు")["reply"]
+    assert shop.get("/api/home").json()["totals"]["total"] == 0
+
+def test_chat_has_every_answer():
+    from backend import chat, intent
+    assert set(chat.SAY) == {*intent.INTENTS, "greet", "thanks"} and all(set(v) == {"en", "te", "hi", "tel", "hin"} for v in chat.SAY.values())
