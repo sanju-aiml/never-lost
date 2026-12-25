@@ -205,3 +205,9 @@ def test_chat_needs_login_then_answers_in_same_language(shop):
 def test_chat_has_every_answer():
     from backend import chat, intent
     assert set(chat.SAY) == {*intent.INTENTS, "greet", "thanks"} and all(set(v) == {"en", "te", "hi", "tel", "hin"} for v in chat.SAY.values())
+
+def test_page_is_never_reused_after_an_update():
+    r = TestClient(app).get("/", headers={"if-none-match": '"anything"', "if-modified-since": "Fri, 25 Dec 2026 10:00:00 GMT"})
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store" and "etag" not in r.headers and "last-modified" not in r.headers
+    import re
+    assert all(TestClient(app).get(f).status_code == 200 for f in re.findall(r'"(/assets/[^"]+)"', r.text))

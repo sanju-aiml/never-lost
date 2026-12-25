@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
@@ -454,4 +454,5 @@ if (DIST / "assets").exists(): app.mount("/assets", StaticFiles(directory=DIST /
 @app.get("/{path:path}")
 def site(path: str):
     if path.startswith("api/"): raise HTTPException(404, "Not found.")
-    return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})
+    # The host gives every build the same file date, so an ETag would let browsers keep an old page that asks for deleted files.
+    return Response((DIST / "index.html").read_bytes(), media_type="text/html", headers={"Cache-Control": "no-store"})
