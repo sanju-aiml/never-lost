@@ -19,7 +19,7 @@ export default function Home({ me, reload }: { me: Me; reload: () => void }) {
     return () => { alive.current = false; clearInterval(i); };
   }, [me.connected]);
   if (!data) return <Wait error={error} again={again} />;
-  const t = data.totals, setup = [["Connect Razorpay", me.connected, "/settings"], ["Get your first failed payment", t.total > 0, ""], ["Turn on instant updates", !!me.hook_seen, "/settings"]] as const;
+  const t = data.totals, setup = [["Connect Razorpay", me.connected, "/settings"], ["Get your first failed payment", t.total > 0, ""]] as const;
   const send = (c: Case) => act("send" + c.id, async () => {
     setCur(c); setHeld(""); setFlow({ stage: 0, result: "none" });
     const job = api<{ sent: boolean; guardian: Guardian }>(`/cases/${c.id}/send`, "POST"); job.catch(() => {});
