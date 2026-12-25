@@ -1,0 +1,32 @@
+import "@fontsource-variable/anek-latin/wdth.css";
+import "@fontsource-variable/anek-telugu";
+import "@fontsource-variable/anek-devanagari";
+import "./style.css";
+import { AnimatePresence, motion, MotionConfig } from "motion/react";
+import { useCallback, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { api, type Me } from "./api";
+import Customer from "./Customer";
+import Home from "./Home";
+import Login from "./Login";
+import { Customers, Proof, Reports, Settings } from "./More";
+import Payment from "./Payment";
+import Payments from "./Payments";
+import { A, Toast } from "./ui";
+
+const NAV = [["", "Home"], ["payments", "Payments"], ["customers", "Customers"], ["reports", "Reports"], ["settings", "Settings"]];
+function App() {
+  const [path, setPath] = useState(location.pathname), [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(""), [note, setNote] = useState<{ t: string; bad?: boolean; id: number } | null>(null);
+  const [, page = "", arg = ""] = path.split("/"), open = page === "c";
+  const load = useCallback(() => api<Me>("/me").then((m) => { setMe(m); setDown(""); }).catch((e) => (e.message.startsWith("Log in") ? setMe(null) : setDown(e.message))), []);
+  useEffect(() => { const f = () => setPath(location.pathname), out = () => setMe(null); addEventListener("popstate", f); addEventListener("signed-out", out); if (!open) load(); return () => { removeEventListener("popstate", f); removeEventListener("signed-out", out); }; }, []);
+  const toast = useCallback((t: string, bad?: boolean) => setNote({ t, bad, id: Date.now() }), []);
+  useEffect(() => { if (note) { const t = setTimeout(() => setNote(null), 5000); return () => clearTimeout(t); } }, [note]);
+  const body = open ? <Customer token={arg} /> : down && !me ? <div className="empty tall"><p>{down}</p><button className="btn" onClick={load}>Try again</button></div> : me === undefined ? null : !me || page === "join" ? <Login onIn={load} invite={page === "join" ? arg : undefined} /> : <>
+    <header><A className="brand" to="/">NEVER LOST</A><nav aria-label="Main">{NAV.map(([k, n]) => { const on = page === k || (k === "payments" && page === "payment") || (k === "reports" && page === "proof"); return <A key={k} to={"/" + k} aria-current={on ? "page" : undefined}>{on && <motion.span layoutId="nav" className="nav-bg" />}<span>{n}</span></A>; })}</nav>
+      <div className="me"><span>{me.shop}</span><button onClick={async () => { await api("/logout", "POST").catch(() => {}); setMe(null); }}>Log out</button></div></header>
+    {me.connected && me.mode === "test" && <p className="synthetic">Test mode. No real money moves.</p>}
+    <main className="page" key={path + me.mode}>{page === "" ? <Home me={me} reload={load} /> : page === "payments" ? <Payments /> : page === "payment" && +arg ? <Payment id={+arg} me={me} /> : page === "customers" ? <Customers /> : page === "reports" ? <Reports me={me} /> : page === "proof" ? <Proof /> : page === "settings" ? <Settings me={me} reload={load} /> : <div className="empty"><p>This page does not exist.</p><A className="btn" to="/">Go home</A></div>}</main></>;
+  return <MotionConfig reducedMotion="user"><Toast.Provider value={toast}>{body}<AnimatePresence>{note && <motion.div key={note.id} role="status" className={"toast" + (note.bad ? " bad" : "")} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}>{note.t}</motion.div>}</AnimatePresence></Toast.Provider></MotionConfig>;
+}
+createRoot(document.getElementById("root")!).render(<App />);
