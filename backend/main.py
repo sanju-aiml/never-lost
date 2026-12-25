@@ -409,6 +409,14 @@ def public_reply(token: str, b: Reply, request: Request):
     throttle("reply" + ip(request), 20)
     return E.reply(token, b.text.strip() or None, b.choice or None, b.date)
 
+class Try(BaseModel): text: str = Field(min_length=1, max_length=300)
+@app.post("/api/try")
+def try_reader(b: Try, request: Request):
+    """Public trial of the reply reader. Saves nothing. Limits protect the shared daily GPU time."""
+    throttle("try" + ip(request), 12); throttle("try-all", 60, 60)
+    t = time.perf_counter()
+    return intent.classify(b.text) | {"ms": round((time.perf_counter() - t) * 1000)}
+
 @app.post("/api/hooks/{hook}")
 async def hooks(hook: str, request: Request):
     from starlette.concurrency import run_in_threadpool
@@ -439,7 +447,7 @@ def health():
     with tx() as con: con.execute("SELECT 1")
     # Where the app and the database run, to spot a slow distance between them. No secrets.
     host = re.search(r"\.([a-z]+-[a-z]+-\d)\.", url())
-    return {"ok": True, "app_region": os.environ.get("VERCEL_REGION"), "db_region": host and host.group(1),
+    return {"ok": True, "reader": os.environ.get("INTENT_PROVIDER") or "rules", "app_region": os.environ.get("VERCEL_REGION"), "db_region": host and host.group(1),
             "first_ms": round((first - t) * 1000), "next_ms": round((time.perf_counter() - first) * 1000)}
 
 if (DIST / "assets").exists(): app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")

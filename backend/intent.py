@@ -49,7 +49,7 @@ def parse(raw):
 def _space(text):
     """Ask the fine-tuned model on its Hugging Face Space. Two steps: submit, then read the event stream."""
     host = os.environ.get("NEVERLOST_SPACE_URL") or "https://" + re.sub(r"[^a-z0-9]+", "-", os.environ["NEVERLOST_SPACE"].lower()) + ".hf.space"
-    head = {"Authorization": "Bearer " + os.environ["HF_TOKEN"]} if os.environ.get("HF_TOKEN") else {}
+    head = {"X-HF-Authorization": "Bearer " + os.environ["HF_TOKEN"]} if os.environ.get("HF_TOKEN") else {}
     end = time.monotonic() + 25
     with httpx.Client(headers=head, timeout=10) as c:
         event = c.post(host + "/gradio_api/call/classify", json={"data": [text]}).raise_for_status().json()["event_id"]

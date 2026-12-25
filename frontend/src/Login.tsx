@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, go } from "./api";
 import { Rosette } from "./Thread";
-import { copy } from "./ui";
+import { A, copy } from "./ui";
 
 type Mode = "login" | "signup" | "recover";
 export default function Login({ onIn, invite }: { onIn: () => void; invite?: string }) {
@@ -26,5 +26,5 @@ export default function Login({ onIn, invite }: { onIn: () => void; invite?: str
           <label>{mode === "recover" ? "New password" : "Password"}<span className="pw"><input required minLength={mode === "login" ? 1 : 8} type={show ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} {...set("password")} /><button type="button" onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button></span></label>
           {mode !== "login" && <p className="hint">At least 8 characters.</p>}{error && <p className="error" role="alert">{error}</p>}
           <button className="btn big" disabled={busy}>{busy ? "One moment" : { login: "Log in", signup: invite ? "Join" : "Create account", recover: "Set new password" }[mode]}</button></form>
-        <button className="plain" onClick={() => { setMode(mode === "recover" ? "login" : "recover"); setError(""); }}>{mode === "recover" ? "Back to log in" : "Forgot password?"}</button></>}</section></main>;
+        <button className="plain" onClick={() => { setMode(mode === "recover" ? "login" : "recover"); setError(""); }}>{mode === "recover" ? "Back to log in" : "Forgot password?"}</button>{!invite && <A className="btn quiet" to="/try">Try the AI without an account</A>}</>}</section></main>;
 }

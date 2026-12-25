@@ -191,3 +191,8 @@ def test_model_answer_is_used(monkeypatch):
 def test_model_down_falls_back_to_rules(monkeypatch, answer, status):
     i, _ = fake_space(monkeypatch, answer, status)
     assert i.classify("Nenu already pay chesanu") == {"intent": "already_paid", "retry_after": None, "provider": "rules"}
+
+def test_public_trial_is_limited(monkeypatch):
+    c = TestClient(app)
+    assert c.post("/api/try", json={"text": "I already paid"}).json()["intent"] == "already_paid"
+    assert [c.post("/api/try", json={"text": "hi"}).status_code for _ in range(12)][-1] == 429
