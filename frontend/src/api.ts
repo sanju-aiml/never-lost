@@ -7,8 +7,10 @@ export type Me = { name: string; role: string; shop: string; mode: string; conne
 
 export async function api<T = any>(path: string, method = "GET", body?: unknown): Promise<T> {
   let r: Response;
-  try { r = await fetch("/api" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined }); }
-  catch { throw new Error("No connection. Check your internet and try again."); }
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 40000);
+  try { r = await fetch("/api" + path, { signal: stop.signal, method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined }); }
+  catch { throw new Error(stop.signal.aborted ? "This is taking too long. Try again." : "No connection. Check your internet and try again."); }
+  finally { clearTimeout(timer); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
     if (r.status === 401 && !["/me", "/login"].includes(path)) dispatchEvent(new Event("signed-out"));

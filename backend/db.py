@@ -50,25 +50,21 @@ def url():
     return u
 
 def _take():
-    """Reuse an open connection. One that sat idle is checked first, because the database may have closed it."""
+    """Reuse a recently used connection. An older one may be dead after the server slept, and waiting on it can hang, so drop it."""
     while True:
         with _guard:
             if not _idle: break
             con, used = _idle.pop()
-        try:
-            if con.closed: continue
-            if time.monotonic() - used > 20:
-                con.execute("SELECT 1"); con.rollback()
+        if not con.closed and time.time() - used < 20:       # wall clock: it keeps running while the server sleeps
             return con
-        except psycopg.Error:
-            con.close()
+        con.close()
     return psycopg.connect(url(), row_factory=dict_row, prepare_threshold=None, connect_timeout=10,
-                           keepalives=1, keepalives_idle=20, keepalives_interval=5, keepalives_count=3)
+                           keepalives=1, keepalives_idle=20, keepalives_interval=5, keepalives_count=3, tcp_user_timeout=8000)
 
 def _give(con):
     with _guard:
         if not con.closed and len(_idle) < 5:
-            _idle.append((con, time.monotonic())); return
+            _idle.append((con, time.time())); return
     con.close()
 
 @contextmanager

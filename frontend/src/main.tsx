@@ -15,6 +15,7 @@ import Payments from "./Payments";
 import { A, Toast } from "./ui";
 
 const NAV = [["", "Home"], ["payments", "Payments"], ["customers", "Customers"], ["reports", "Reports"], ["settings", "Settings"]];
+const Splash = () => <div className="splash" role="status"><svg viewBox="0 0 120 60" width="150" aria-hidden="true"><path d="M0 30C20 0 40 0 60 30S100 60 120 30"/><path d="M0 30C20 60 40 60 60 30S100 0 120 30"/><path d="M0 30H120"/></svg><b>NEVER LOST</b><span>Opening your shop</span></div>;
 function App() {
   const [path, setPath] = useState(location.pathname), [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(""), [note, setNote] = useState<{ t: string; bad?: boolean; id: number } | null>(null);
   const [, page = "", arg = ""] = path.split("/"), open = page === "c";
@@ -22,7 +23,7 @@ function App() {
   useEffect(() => { const f = () => setPath(location.pathname), out = () => setMe(null); addEventListener("popstate", f); addEventListener("signed-out", out); if (!open) load(); return () => { removeEventListener("popstate", f); removeEventListener("signed-out", out); }; }, []);
   const toast = useCallback((t: string, bad?: boolean) => setNote({ t, bad, id: Date.now() }), []);
   useEffect(() => { if (note) { const t = setTimeout(() => setNote(null), 5000); return () => clearTimeout(t); } }, [note]);
-  const body = open ? <Customer token={arg} /> : down && !me ? <div className="empty tall"><p>{down}</p><button className="btn" onClick={load}>Try again</button></div> : me === undefined ? null : !me || page === "join" ? <Login onIn={load} invite={page === "join" ? arg : undefined} /> : <>
+  const body = open ? <Customer token={arg} /> : down && !me ? <div className="empty tall"><p>{down}</p><button className="btn" onClick={load}>Try again</button></div> : me === undefined ? <Splash /> : !me || page === "join" ? <Login onIn={load} invite={page === "join" ? arg : undefined} /> : <>
     <header><A className="brand" to="/">NEVER LOST</A><nav aria-label="Main">{NAV.map(([k, n]) => { const on = page === k || (k === "payments" && page === "payment") || (k === "reports" && page === "proof"); return <A key={k} to={"/" + k} aria-current={on ? "page" : undefined}>{on && <motion.span layoutId="nav" className="nav-bg" />}<span>{n}</span></A>; })}</nav>
       <div className="me"><span>{me.shop}</span><button onClick={async () => { await api("/logout", "POST").catch(() => {}); setMe(null); }}>Log out</button></div></header>
     {me.connected && me.mode === "test" && <p className="synthetic">Test mode. No real money moves.</p>}
