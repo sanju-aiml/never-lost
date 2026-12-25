@@ -50,10 +50,10 @@ def _space(text):
     """Ask the fine-tuned model on its Hugging Face Space. Two steps: submit, then read the event stream."""
     host = os.environ.get("NEVERLOST_SPACE_URL") or "https://" + re.sub(r"[^a-z0-9]+", "-", os.environ["NEVERLOST_SPACE"].lower()) + ".hf.space"
     head = {"X-HF-Authorization": "Bearer " + os.environ["HF_TOKEN"]} if os.environ.get("HF_TOKEN") else {}
-    end = time.monotonic() + 25
-    with httpx.Client(headers=head, timeout=10) as c:
+    end = time.monotonic() + 12
+    with httpx.Client(headers=head, timeout=6) as c:
         event = c.post(host + "/gradio_api/call/classify", json={"data": [text]}).raise_for_status().json()["event_id"]
-        with c.stream("GET", f"{host}/gradio_api/call/classify/{event}", timeout=20) as r:
+        with c.stream("GET", f"{host}/gradio_api/call/classify/{event}", timeout=12) as r:
             r.raise_for_status()
             kind = ""
             for line in r.iter_lines():
@@ -62,6 +62,11 @@ def _space(text):
                 elif line.startswith("data:") and kind == "complete": return json.loads(line[5:])[0]
                 elif line.startswith("data:") and kind == "error": raise RuntimeError("space error")
     raise RuntimeError("no answer")
+
+def quick(text):
+    """The word rules alone, at once. `final` means the model could not change the answer."""
+    found = _rules(text)
+    return {**found, "provider": "rules", "final": found["intent"] == "stop_contact" or (os.environ.get("INTENT_PROVIDER") or "rules") == "rules"}
 
 def classify(text):
     provider = os.environ.get("INTENT_PROVIDER") or "rules"

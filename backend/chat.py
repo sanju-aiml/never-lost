@@ -27,9 +27,9 @@ SAY = {
  "unclear": {"en": "I'm not sure I understood, and I don't want to guess about your money. Did you already pay, do you need time, or is something wrong with the bill?", "te": "నాకు సరిగ్గా అర్థం కాలేదు. మీరు ఇప్పటికే చెల్లించారా, సమయం కావాలా, లేక బిల్లులో తప్పు ఉందా?",
            "hi": "मैं ठीक से समझ नहीं पाया। क्या आपने भुगतान कर दिया है, समय चाहिए, या बिल में कुछ गलत है?", "tel": "Naaku sariga ardam kaaledu. Meeru already pay chesara, time kavala, leka bill lo tappu unda?", "hin": "Main theek se samajh nahi paya. Kya aapne pay kar diya, time chahiye, ya bill me kuch galat hai?"}}
 
-def answer(text):
+def answer(text, quick=False):
     t, lang = text.strip().lower(), language(text)
-    if re.fullmatch(r"(hi+|hello+|hey+|hai|namaste|namaskaram|నమస్తే|నమస్కారం|नमस्ते|హాయ్|హలో)[\s!.,]*(bro|andi|sir|madam|ji)?[\s!.]*", t): found = {"intent": "greet", "retry_after": None, "provider": "rules"}
-    elif re.fullmatch(r"(ok(ay)?|sare|thanks?( you)?|thank u|dhanyavad(alu|aalu)?|shukriya|ధన్యవాదాలు|धन्यवाद|theek hai)[\s!.,]*(bro|andi|sir|ji)?[\s!.]*", t): found = {"intent": "thanks", "retry_after": None, "provider": "rules"}
-    else: found = intent.classify(text)
+    if re.fullmatch(r"(hi+|hello+|hey+|hai|namaste|namaskaram|నమస్తే|నమస్కారం|नमस्ते|హాయ్|హలో)[\s!.,]*(bro|andi|sir|madam|ji)?[\s!.]*", t): found = {"intent": "greet", "retry_after": None, "provider": "rules", "final": True}
+    elif re.fullmatch(r"(ok(ay)?|sare|thanks?( you)?|thank u|dhanyavad(alu|aalu)?|shukriya|ధన్యవాదాలు|धन्यवाद|theek hai)[\s!.,]*(bro|andi|sir|ji)?[\s!.]*", t): found = {"intent": "thanks", "retry_after": None, "provider": "rules", "final": True}
+    else: found = intent.quick(text) if quick else intent.classify(text)
     return found | {"reply": SAY[found["intent"]][lang]}

@@ -16,9 +16,17 @@ export default function Chat({ me, reload }: { me: Me | null; reload: () => Prom
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight, behavior: "smooth" }); }, [log.length, busy]);
   const answer = async (t: string) => {
     setBusy(true);
+    type R = { intent: string; provider: string; reply: string; final?: boolean };
+    const line = (r: R, note?: string): Msg => ({ from: "bot", text: r.reply, note: INTENT[r.intent] ? `${INTENT[r.intent]}, ${note ?? READER[r.provider] ?? "read by AI"}` : undefined });
     try {
-      const r = await api<{ intent: string; provider: string; reply: string }>("/chat", "POST", { text: t });
-      setLog((l) => [...l, { from: "bot", text: r.reply, note: INTENT[r.intent] ? `${INTENT[r.intent]}, ${READER[r.provider] ?? "read by AI"}` : undefined }]);
+      // The rules answer at once. Bujji reads the same words and corrects the reply if needed.
+      const first = await api<R>("/chat", "POST", { text: t, quick: true }), shown = first.final || first.intent !== "unclear";
+      if (shown) setLog((l) => [...l, line(first, first.final ? undefined : "Bujji is checking")]);
+      if (!first.final) {
+        if (shown) setBusy(false);
+        const r = await api<R>("/chat", "POST", { text: t }).catch(() => first);
+        setLog((l) => { if (!shown) return [...l, line(r)]; const k = l.map((m) => m.note?.endsWith("Bujji is checking") && m.text === first.reply).lastIndexOf(true); return k < 0 ? l : l.map((m, x) => (x === k ? line(r) : m)); });
+      }
       setSpin((n) => n + 1);
     } catch (e: any) {
       if (e.message.startsWith("Log in")) { waiting.current = t; setAsk(true); }

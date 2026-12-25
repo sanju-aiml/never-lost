@@ -424,13 +424,15 @@ def public_reply(token: str, b: Reply, request: Request):
     throttle("reply" + ip(request), 20)
     return E.reply(token, b.text.strip() or None, b.choice or None, b.date)
 
-class Chat(BaseModel): text: str = Field(min_length=1, max_length=300)
+class Chat(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+    quick: bool = False
 @app.post("/api/chat")
 def chat_reply(b: Chat, u=Depends(me)):
     """Practice chat for logged-in people. Saves nothing and never touches a payment."""
     if not b.text.strip(): raise HTTPException(400, "Write a message first.")
-    throttle(f"chat{u['id']}", 30); throttle("chat-all", 300, 60)
-    return chat.answer(b.text)
+    throttle(f"chat{u['id']}", 60); throttle("chat-all", 600, 60)
+    return chat.answer(b.text, b.quick)
 
 @app.post("/api/hooks/{hook}")
 async def hooks(hook: str, request: Request):

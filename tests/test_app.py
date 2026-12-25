@@ -255,3 +255,11 @@ def test_same_file_twice_adds_nothing(shop):
     f = lambda n: shop.post("/api/import", json={"text": f"name,phone,email,amount,item\n{n},,a@b.in,20,Pen\n{n},,a@b.in,30,Pen"}).json()
     assert f("Ravi")["added"] == 2 and f("Ravi K") == {"added": 0, "already": 2, "skipped": []}
     assert len(shop.get("/api/cases").json()["cases"]) == 2 and first(shop)["name"] == "Ravi K"
+
+def test_quick_chat_never_waits_for_the_model(shop, monkeypatch):
+    monkeypatch.setenv("INTENT_PROVIDER", "neverlost_space"); monkeypatch.setenv("NEVERLOST_SPACE", "a/b")
+    from backend import intent
+    monkeypatch.setattr(intent, "_space", lambda t: pytest.fail("asked the model"))
+    ask = lambda t: shop.post("/api/chat", json={"text": t, "quick": True}).json()
+    assert ask("nenu already pay chesanu") | {"reply": 0} == {"intent": "already_paid", "retry_after": None, "provider": "rules", "final": False, "reply": 0}
+    assert ask("hi")["final"] and ask("stop messaging me")["final"]
