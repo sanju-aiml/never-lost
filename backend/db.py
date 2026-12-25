@@ -1,4 +1,4 @@
-import os
+import os, threading, time
 from contextlib import contextmanager
 import psycopg
 from psycopg.rows import dict_row
@@ -41,18 +41,53 @@ DROP TRIGGER IF EXISTS ledger_lock ON ledger;
 CREATE TRIGGER ledger_lock BEFORE UPDATE OR DELETE ON ledger FOR EACH ROW EXECUTE FUNCTION ledger_locked();
 """
 _ready = False
+_idle, _guard = [], threading.Lock()          # open connections kept between requests
+
+def url():
+    u = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
+    if not u:
+        raise RuntimeError("DATABASE_URL is not set")
+    return u
+
+def _take():
+    """Reuse an open connection. One that sat idle is checked first, because the database may have closed it."""
+    while True:
+        with _guard:
+            if not _idle: break
+            con, used = _idle.pop()
+        try:
+            if con.closed: continue
+            if time.monotonic() - used > 20:
+                con.execute("SELECT 1"); con.rollback()
+            return con
+        except psycopg.Error:
+            con.close()
+    return psycopg.connect(url(), row_factory=dict_row, prepare_threshold=None, connect_timeout=10,
+                           keepalives=1, keepalives_idle=20, keepalives_interval=5, keepalives_count=3)
+
+def _give(con):
+    with _guard:
+        if not con.closed and len(_idle) < 5:
+            _idle.append((con, time.monotonic())); return
+    con.close()
 
 @contextmanager
 def tx():
+    """Commits on success, rolls back on error."""
     global _ready
-    url = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
-    if not url:
-        raise RuntimeError("DATABASE_URL is not set")
-    with psycopg.connect(url, row_factory=dict_row, prepare_threshold=None, connect_timeout=10) as con:
+    con = _take()
+    try:
         if not _ready:
             con.execute("SELECT pg_advisory_xact_lock(7082)")
             if not con.execute("SELECT to_regclass('events') AS t").fetchone()["t"]:
                 con.execute(SCHEMA)
             con.commit()
             _ready = True
-        yield con          # commits on success, rolls back on error
+        yield con
+        con.commit()
+    except BaseException:
+        try: con.rollback()
+        except psycopg.Error: con.close()
+        raise
+    finally:
+        _give(con)

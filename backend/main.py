@@ -1,4 +1,4 @@
-import csv, hashlib, hmac, io, json, os, re, secrets
+import csv, hashlib, hmac, io, json, os, re, secrets, time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 from . import engine as E, intent, ledger, planner, razorpay, vault
-from .db import tx
+from .db import tx, url
 
 app = FastAPI(title="NEVER LOST", docs_url=None, redoc_url=None, openapi_url=None)
 DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
@@ -424,8 +424,14 @@ def cron(request: Request):
 @app.get("/api/health")
 def health():
     vault.lock("check")
+    t = time.perf_counter()
     with tx() as con: con.execute("SELECT 1")
-    return {"ok": True}
+    first = time.perf_counter()
+    with tx() as con: con.execute("SELECT 1")
+    # Where the app and the database run, to spot a slow distance between them. No secrets.
+    host = re.search(r"\.([a-z]+-[a-z]+-\d)\.", url())
+    return {"ok": True, "app_region": os.environ.get("VERCEL_REGION"), "db_region": host and host.group(1),
+            "first_ms": round((first - t) * 1000), "next_ms": round((time.perf_counter() - first) * 1000)}
 
 if (DIST / "assets").exists(): app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
 @app.get("/{path:path}")
