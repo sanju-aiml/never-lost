@@ -20,6 +20,8 @@ sends one payment link, listens to the customer, and keeps a sealed record of wh
 3. Add `APP_SECRET` and `CRON_SECRET`: two different long random texts. Keep `APP_SECRET` safe.
 4. Redeploy, then open `/api/health`. It should say `ok`.
 
+Keep the app region in `vercel.json` next to the database region. `/api/health` shows both and the time between them.
+
 The daily job runs at 10 am India time. Due reminders also go out while a team member has the app open.
 For exact timing, call `/api/cron` more often with `Authorization: Bearer <CRON_SECRET>` from any scheduler.
 
