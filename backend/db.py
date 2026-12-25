@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS ledger(
   detail text NOT NULL, at text NOT NULL, prev text NOT NULL, hash text NOT NULL, UNIQUE(shop_id, mode, seq));
 CREATE UNIQUE INDEX IF NOT EXISTS one_paid ON ledger(case_id) WHERE kind = 'paid';
 CREATE TABLE IF NOT EXISTS events(shop_id int NOT NULL, event_id text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(shop_id, event_id));
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS polled_at timestamptz;
+CREATE TABLE IF NOT EXISTS collects(link_id text PRIMARY KEY, shop_id int NOT NULL REFERENCES shops ON DELETE CASCADE, mode text NOT NULL, order_id text, name text NOT NULL, item text NOT NULL, amount bigint NOT NULL, at timestamptz NOT NULL);
 CREATE OR REPLACE FUNCTION ledger_locked() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ledger is append-only'; END $$;
 DROP TRIGGER IF EXISTS ledger_lock ON ledger;
 CREATE TRIGGER ledger_lock BEFORE UPDATE OR DELETE ON ledger FOR EACH ROW EXECUTE FUNCTION ledger_locked();
@@ -75,7 +77,7 @@ def tx():
     try:
         if not _ready:
             con.execute("SELECT pg_advisory_xact_lock(7082)")
-            if not con.execute("SELECT to_regclass('events') AS t").fetchone()["t"]:
+            if not con.execute("SELECT to_regclass('collects') AS t").fetchone()["t"]:
                 con.execute(SCHEMA)
             con.commit()
             _ready = True

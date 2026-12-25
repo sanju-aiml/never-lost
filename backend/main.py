@@ -275,6 +275,18 @@ def send_ready(u=Depends(me)):
         try: out["sent" if E.send(s["id"], i, "merchant")["sent"] else "held"] += 1
         except (E.Invalid, razorpay.RazorpayError): out["held"] += 1
     return out
+@app.post("/api/live")
+def live(u=Depends(me)): return E.live(u["shop_id"])
+class Sale(BaseModel):
+    name: str = Field(default="", max_length=80)
+    phone: str = Field(default="", max_length=20)
+    email: str = Field(default="", max_length=200)
+    amount: float = Field(ge=1, le=500000)
+    item: str = Field(min_length=1, max_length=120)
+@app.post("/api/collect")
+def collect(b: Sale, u=Depends(me)):
+    throttle(f"collect{u['shop_id']}", 40)
+    return E.collect(u["shop_id"], b.name, b.item, round(b.amount * 100), b.phone, b.email)
 @app.post("/api/tick")
 def tick(u=Depends(me)): return E.tick(u["shop_id"], 5)
 
@@ -366,8 +378,8 @@ def connect(b: Keys, u=Depends(owner)):
     with tx() as con:
         s = E.shop_of(con, u["shop_id"])
         # Changing to live always starts with sending by hand, and with a new webhook secret so that test updates cannot reach live records.
-        con.execute("UPDATE shops SET key_id=%s, key_secret=%s, mode=%s, webhook_secret=CASE WHEN mode=%s AND webhook_secret IS NOT NULL THEN webhook_secret ELSE %s END, auto_send=auto_send AND mode=%s, hook_seen=CASE WHEN mode=%s THEN hook_seen END WHERE id=%s",
-                    (key, vault.lock(secret), mode, mode, vault.lock(secrets.token_urlsafe(24)), mode, mode, s["id"]))
+        con.execute("UPDATE shops SET key_id=%s, key_secret=%s, mode=%s, webhook_secret=CASE WHEN mode=%s AND webhook_secret IS NOT NULL THEN webhook_secret ELSE %s END, auto_send=auto_send AND mode=%s, hook_seen=CASE WHEN mode=%s THEN hook_seen END, synced_at=CASE WHEN key_id=%s THEN synced_at END, polled_at=NULL WHERE id=%s",
+                    (key, vault.lock(secret), mode, mode, vault.lock(secrets.token_urlsafe(24)), mode, mode, key, s["id"]))
     return {"mode": mode}
 @app.delete("/api/settings/razorpay")
 def disconnect(u=Depends(owner)):

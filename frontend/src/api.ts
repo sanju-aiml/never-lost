@@ -1,7 +1,7 @@
 export type Case = { id: number; ref: string; token: string; source: string; amount: number; item: string; cause: string; method: string | null; failures: number; failed_at: string; status: string; action: string | null; why: string | null; chance: number | null;
   next_at: string | null; messages: number; last_message: string | null; link_url: string | null; paid_at: string | null; note: string; name: string; phone: string | null; email: string | null; opted_out: boolean; customer_id: number };
 export type Guardian = { allowed: boolean; checks: { rule: string; label: string; ok: boolean }[]; blocked_by: string | null; reason: string | null };
-export type Option = { action: string; chance: number; worth: number; paid: number; seen: number; delay: number };
+export type Option = { action: string; chance: number; rate: number | null; worth: number; paid: number; seen: number; delay: number };
 export type Entry = { id: number; seq: number; case_id: number; kind: string; amount: number; detail: string; at: string; hash: string; name: string; phone: string | null; email: string | null };
 export type Me = { name: string; role: string; shop: string; mode: string; connected: boolean; paused: boolean; auto_send: boolean; hook_seen: string | null; synced_at: string | null };
 
@@ -22,7 +22,7 @@ export const rupees = (p: number) => "₹" + (p / 100).toLocaleString("en-IN", {
 export const pct = (x: number) => Math.round(x * 100) + "%";
 export const who = (c: { name: string; phone: string | null; email: string | null }) => c.name || c.phone || c.email || "Unknown customer";
 export const when = (s: string) => new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
-export const CAUSE: Record<string, string> = { bank_downtime: "Bank was down", insufficient_funds: "Low balance", card_expired: "Card expired", auth_failed: "OTP or PIN failed", session_expired: "Checkout timed out", technical: "Technical fault", unknown: "Cause not known" };
+export const CAUSE: Record<string, string> = { bank_downtime: "Bank was down", insufficient_funds: "Low balance", card_expired: "Card expired", auth_failed: "OTP or PIN failed", session_expired: "Checkout timed out", card_declined: "Card declined", cancelled: "Customer cancelled", technical: "Technical fault", unknown: "Cause not known" };
 export const STATUS: Record<string, string> = { approve: "Needs your OK", scheduled: "Scheduled", sent: "Link sent", human: "Needs you", paid: "Recovered", elsewhere: "Paid elsewhere", stopped: "Stopped", lost: "Not paid" };
 export const ACTION: Record<string, string> = { now: "Send link now", later: "Wait, then send", leave: "Leave it alone" };
 export const INTENT: Record<string, string> = { already_paid: "Already paid", needs_time: "Needs time", change_method: "Wants another way to pay", dispute: "Disputes the charge", stop_contact: "Wants no more messages", unclear: "Please read this one" };

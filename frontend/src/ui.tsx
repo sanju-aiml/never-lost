@@ -1,6 +1,6 @@
 import { animate, motion } from "motion/react";
 import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { go, rupees, STATUS, type Guardian } from "./api";
+import { api, go, rupees, STATUS, type Guardian } from "./api";
 
 export const Toast = createContext<(t: string, bad?: boolean) => void>(() => {});
 export const useToast = () => useContext(Toast);
@@ -32,7 +32,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null), [error, setError] = useState(""), turn = useRef(0);
   const again = () => { const t = ++turn.current; return load().then((d) => { if (t === turn.current) { setData(d); setError(""); } }).catch((e) => { if (t === turn.current) setError(e.message); }); };
-  useEffect(() => { again(); }, deps);
+  useEffect(() => { again(); const f = () => { if (!location.pathname.startsWith("/settings")) again(); }; addEventListener("razorpay-news", f); return () => removeEventListener("razorpay-news", f); }, deps);
   return { data, error, again, setData };
 }
 export function Wait({ error, again }: { error: string; again: () => void }) {
@@ -44,3 +44,29 @@ export function useAct() {
   return { busy, act, toast };
 }
 export async function copy(text: string) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
+type News = { new: { id: number; amount: number }[]; paid: { id: number; amount: number }[]; changed: boolean; at?: string };
+let lastCheck = { at: "", error: "" };
+/** Asks Razorpay for news every 15 seconds while the app is on screen. */
+export function useRazorpay(on: boolean, toast: (t: string, bad?: boolean) => void) {
+  useEffect(() => {
+    if (!on) return; let gone = false, busy = false;
+    const check = async () => {
+      if (busy || document.hidden) return; busy = true;
+      try {
+        const r = await api<News>("/live", "POST"); if (gone) return;
+        if (r.at) lastCheck = { at: r.at, error: "" };
+        if (r.changed) dispatchEvent(new Event("razorpay-news"));
+        const sum = (l: { amount: number }[]) => rupees(l.reduce((a, x) => a + x.amount, 0));
+        if (r.paid.length) toast(`${sum(r.paid)} recovered`); else if (r.new.length) toast(r.new.length === 1 ? `A payment of ${sum(r.new)} just came in as failed` : `${r.new.length} failed payments came in, ${sum(r.new)}`);
+      } catch (e: any) { if (!gone) lastCheck = { ...lastCheck, error: e.message }; } finally { busy = false; }
+      if (!gone) dispatchEvent(new Event("razorpay-checked"));
+    };
+    check(); const i = setInterval(check, 15000); document.addEventListener("visibilitychange", check);
+    return () => { gone = true; clearInterval(i); document.removeEventListener("visibilitychange", check); lastCheck = { at: "", error: "" }; };
+  }, [on]);
+}
+export function LiveDot() {
+  const [c, setC] = useState(lastCheck);
+  useEffect(() => { const f = () => setC({ ...lastCheck }); addEventListener("razorpay-checked", f); return () => removeEventListener("razorpay-checked", f); }, []);
+  return <p className={"livedot" + (c.error ? " off" : "")}><i />{c.error ? c.error : c.at ? `Connected to Razorpay. Checked at ${new Date(c.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: "Asia/Kolkata" })}` : "Asking Razorpay"}</p>;
+}

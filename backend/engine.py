@@ -54,7 +54,7 @@ def schedule(con, shop, c):
         put(con, c["id"], status="stopped", action="leave", why=p["why"], note="Left alone")
     else:
         put(con, c["id"], status="scheduled" if shop["auto_send"] else "approve", action=p["action"], why=p["why"], chance=p["chance"], next_at=due)
-        log(con, c, "planned", round(p["chance"] * c["amount"]), action=p["action"], chance=p["chance"], real_results_used=p["seen"])
+        log(con, c, "planned", 0, action=p["action"], real_results_used=p["seen"])       # starting guesses never go on the record
 
 def add_case(con, shop, source, cust, amount, item, reason=None, method=None, payment_id=None, order_id=None, failed_at=None):
     """Returns the case and whether it is new. Several failures of one order stay one case."""
@@ -78,21 +78,33 @@ def is_ours(p):
     n = p.get("notes")
     return isinstance(n, dict) and n.get("source") == "never-lost"
 
+def link_of(p):
+    """Payments made on a payment link carry the link's ID as '#...' in the description."""
+    d = p.get("description") or ""
+    return "plink_" + d[1:] if re.fullmatch(r"#\w+", d) else None
+
+def ours(con, shop, p):
+    """The case whose recovery link this payment was made on, if any. Razorpay does not always copy the link's notes to the payment."""
+    who = clean_phone(p.get("contact")) or clean_email(p.get("email"))
+    return con.execute("""SELECT c.* FROM cases c JOIN customers u ON u.id=c.customer_id WHERE c.shop_id=%s AND c.mode=%s AND c.link_id IS NOT NULL AND (c.link_order=%s OR c.link_id=%s
+        OR (u.contact=%s AND c.amount=%s AND c.status='sent' AND c.last_message<=%s)) ORDER BY c.id DESC LIMIT 1""",
+        (shop["id"], shop["mode"], p.get("order_id"), link_of(p), who, p["amount"], datetime.fromtimestamp(p["created_at"], timezone.utc))).fetchone()
+
 def add_payment(con, shop, p):
-    if p.get("status") != "failed" or p.get("currency", "INR") != "INR" or is_ours(p): return None, False
-    if p.get("order_id") and con.execute("SELECT 1 FROM cases WHERE shop_id=%s AND link_order=%s", (shop["id"], p["order_id"])).fetchone(): return None, False
+    if p.get("status") != "failed" or p.get("currency", "INR") != "INR" or is_ours(p) or ours(con, shop, p): return None, False
     n = p["notes"] if isinstance(p.get("notes"), dict) else {}
-    cust = customer(con, shop["id"], str(n.get("name") or n.get("customer_name") or (p.get("card") or {}).get("name") or ""), p.get("contact"), p.get("email"))
-    return add_case(con, shop, "razorpay", cust, p["amount"], p.get("description"), p.get("error_reason"), p.get("method"), p["id"], p.get("order_id"),
+    made = con.execute("SELECT * FROM collects WHERE shop_id=%s AND mode=%s AND (link_id=%s OR order_id=%s)", (shop["id"], shop["mode"], link_of(p), p.get("order_id"))).fetchone() or {}
+    cust = customer(con, shop["id"], str(n.get("name") or n.get("customer_name") or made.get("name") or (p.get("card") or {}).get("name") or ""), p.get("contact"), p.get("email"))
+    item = made.get("item") or n.get("item") or (None if link_of(p) else p.get("description"))
+    return add_case(con, shop, "razorpay", cust, p["amount"], item, p.get("error_reason"), p.get("method"), p["id"], p.get("order_id"),
                     datetime.fromtimestamp(p["created_at"], timezone.utc))
 
-def sync(sid, days):
-    """Import failed payments, leaving out any that were paid afterwards."""
+def pull(sid, start):
+    """Bring in what Razorpay has since `start`: new failures, and payments that have now gone through."""
     with tx() as con: shop = shop_of(con, sid)
-    api, end = client(shop), int(now().timestamp())
-    items = []
+    api, end, items = client(shop), int(now().timestamp()), []
     for page in range(20):
-        got = api.payments(end - days * 86400, end, page * 100)
+        got = api.payments(start, end, page * 100)
         items += got
         if len(got) < 100: break
     good = [p for p in items if p["status"] in ("captured", "authorized", "refunded")]
@@ -101,17 +113,51 @@ def sync(sid, days):
     for p in good:
         k = (clean_phone(p.get("contact")) or clean_email(p.get("email")), p["amount"])
         later[k] = max(later.get(k, 0), p["created_at"])
-    added = paid = 0
+    new, skipped, check = [], 0, {}
     with tx() as con:
-        shop = shop_of(con, sid)
+        same = con.execute("SELECT * FROM shops WHERE id=%s FOR UPDATE", (sid,)).fetchone()      # one import at a time for each shop
+        if same["key_id"] != shop["key_id"]: raise Invalid("The Razorpay key was changed. Try again.")
+        shop = same
         for p in sorted(items, key=lambda x: x["created_at"]):
             if p["status"] != "failed": continue
             k = (clean_phone(p.get("contact")) or clean_email(p.get("email")), p["amount"])
-            if p.get("order_id") in orders or (k[0] and later.get(k, 0) > p["created_at"]):
-                paid += 1; continue
-            added += add_payment(con, shop, p)[1]
+            if p.get("order_id") in orders or (k[0] and later.get(k, 0) > p["created_at"]): skipped += 1; continue
+            c, fresh = add_payment(con, shop, p)
+            if fresh: new.append({"id": c["id"], "amount": c["amount"]})
+        for p in good:
+            c = ours(con, shop, p) or con.execute("SELECT * FROM cases WHERE shop_id=%s AND mode=%s AND (payment_id=%s OR order_id=%s) LIMIT 1", (sid, shop["mode"], p["id"], p.get("order_id"))).fetchone()
+            if c and c["status"] not in ("paid", "elsewhere"): check[c["id"]] = c["amount"]
         con.execute("UPDATE shops SET synced_at=%s WHERE id=%s", (now(), sid))
-    return {"added": added, "paid_later": paid, "checked": len(items), "more": len(items) >= 2000}
+    paid = []
+    for cid, amount in list(check.items())[:8]:                 # Razorpay's own answer decides, not this list
+        try:
+            if refresh(sid, cid) == "paid_link": paid.append({"id": cid, "amount": amount})
+        except RazorpayError: pass
+    return {"new": new, "paid": paid, "changed": bool(new or check), "skipped": skipped, "checked": len(items)}
+
+def sync(sid, days):
+    r = pull(sid, int(now().timestamp()) - days * 86400)
+    return {"added": len(r["new"]), "paid_later": r["skipped"], "checked": r["checked"], "more": r["checked"] >= 2000}
+
+def live(sid):
+    """Called every few seconds while someone has the app open. However many tabs are open, Razorpay is asked once each time."""
+    with tx() as con:
+        t = now()
+        shop = con.execute("UPDATE shops SET polled_at=%s WHERE id=%s AND key_id IS NOT NULL AND (polled_at IS NULL OR polled_at<%s) RETURNING *", (t, sid, t - timedelta(seconds=12))).fetchone()
+    if not shop: return {"new": [], "paid": [], "changed": False}
+    # A payment can turn to failed some time after it began, so look back two hours further.
+    since = max(shop["synced_at"] - timedelta(hours=2), t - timedelta(days=30)) if shop["synced_at"] else t - timedelta(days=7)
+    return {**pull(sid, int(since.timestamp())), "at": now().isoformat()}
+
+def collect(sid, name, item, amount, phone, email):
+    """A normal Razorpay payment link for a sale. The merchant shares it; we message nobody."""
+    with tx() as con: shop = shop_of(con, sid)
+    who = {k: v for k, v in (("name", name.strip()), ("contact", clean_phone(phone)), ("email", clean_email(email))) if v}
+    l = client(shop).create_link({"amount": amount, "currency": "INR", "reference_id": "NLC-" + secrets.token_hex(6).upper(), "description": f"{item.strip()} - {shop['name']}",
+        "customer": who, "notify": {"sms": False, "email": False}, "reminder_enable": False, "notes": {"source": "never-lost-sale", "item": item.strip(), "name": name.strip()}})
+    with tx() as con:
+        con.execute("INSERT INTO collects VALUES(%s,%s,%s,%s,%s,%s,%s,%s)", (l["id"], sid, shop["mode"], l.get("order_id"), name.strip(), item.strip(), amount, now()))
+    return {"url": l["short_url"], "mode": shop["mode"]}
 
 # ---------- sending ----------
 def gateway_status(api, c):

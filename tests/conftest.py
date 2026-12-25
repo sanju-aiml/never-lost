@@ -22,8 +22,8 @@ def clock(monkeypatch):
     c = Clock(); monkeypatch.setattr(engine, "now", lambda: c.t)
     fr.DB.update(payments={}, links={}, reminders=[], down=False)
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as con:
-        if con.execute("SELECT to_regclass('shops')").fetchone()[0]:
-            con.execute("TRUNCATE shops, users, customers, cases, replies, outcomes, events, throttle, invites, sessions, ledger RESTART IDENTITY CASCADE")
+        if con.execute("SELECT to_regclass('collects')").fetchone()[0]:
+            con.execute("TRUNCATE shops, users, customers, cases, replies, outcomes, events, throttle, invites, sessions, ledger, collects RESTART IDENTITY CASCADE")
     return c
 @pytest.fixture
 def shop():

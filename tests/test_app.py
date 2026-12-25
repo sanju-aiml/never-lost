@@ -225,3 +225,28 @@ def test_live_key_works_and_never_sends_by_itself(shop):
     ingest(shop, order="live1", contact="+919000000077"); c = first(shop)
     shop.get("/api/cron", headers={"authorization": "Bearer cron-secret-cron-secret"}); assert first(shop)["messages"] == 0
     assert shop.post(f"/api/cases/{c['id']}/send").status_code == 200 and first(shop)["messages"] == 1
+
+def test_live_brings_failures_and_recoveries_by_itself(shop, clock):
+    fr.pay(order="z1", contact="+919000000011"); r = shop.post("/api/live").json()
+    assert len(r["new"]) == 1 and r["changed"] and shop.post("/api/live").json()["changed"] is False      # asked again too soon
+    c = first(shop); assert shop.post(f"/api/cases/{c['id']}/send").json()["sent"]
+    l = next(iter(fr.DB["links"].values())); clock.go(seconds=20)
+    # a failed try on our own link stays with the same case, even when Razorpay sends no notes
+    fr.pay(order="other", contact="+919000000011", description="#" + l["id"].split("_")[1]); assert shop.post("/api/live").json()["new"] == []
+    assert len(shop.get("/api/cases").json()["cases"]) == 1
+    fr.pay("captured", order=l["order_id"], contact="+919000000011"); l.update(status="paid", amount_paid=l["amount"]); clock.go(seconds=20)
+    assert shop.post("/api/live").json()["paid"][0]["amount"] == c["amount"] and first(shop)["status"] == "paid"
+    clock.go(seconds=20); assert shop.post("/api/live").json()["paid"] == []
+
+def test_sale_link_is_real_and_its_failure_arrives(shop):
+    r = shop.post("/api/collect", json={"amount": 499, "item": "Silk saree", "name": "Ravi"}).json(); l = next(iter(fr.DB["links"].values()))
+    assert r["url"] == l["short_url"] and l["amount"] == 49900 and l["notify"] == {"sms": False, "email": False}
+    fr.pay(order=l["order_id"], description="#" + l["id"].split("_")[1], contact="+919000000012", reason="card_declined")
+    assert len(shop.post("/api/live").json()["new"]) == 1
+    c = first(shop); assert (c["item"], c["name"], c["cause"], c["amount"]) == ("Silk saree", "Ravi", "card_declined", 49900)
+
+def test_no_guess_is_shown_or_recorded(shop):
+    ingest(shop); c = first(shop)
+    assert all(o["rate"] is None for o in shop.get(f"/api/cases/{c['id']}").json()["options"])
+    assert all(l["now"]["rate"] is None for l in shop.get("/api/reports").json()["learned"])
+    assert [e["amount"] for e in shop.get("/api/ledger").json() if e["kind"] == "planned"] == [0]
