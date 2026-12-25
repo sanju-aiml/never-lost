@@ -37,4 +37,4 @@ Tests need PostgreSQL: `DATABASE_URL=postgresql://... python -m pytest` (the tes
 - Payments added by hand cannot be checked with Razorpay until a link exists.
 - Customer replies are read by **Bujji**, our own model fine-tuned from Qwen3 ([Space](https://huggingface.co/spaces/Sanju1234567/neverlost-intent-8b)) and by word rules. If they disagree, a person decides. If Bujji is busy, the rules work alone.
 - Bujji was trained on 1,200 synthetic replies and its accuracy has not been measured yet. In a first live check it misread one of three new replies.
-- Tests use a stand-in built from Razorpay's documentation. Try test mode before using a live key.
+- Tests use a stand-in built from Razorpay's documentation. Both test and live keys work, and their payments and records are kept apart. A new live key starts with automatic sending off.

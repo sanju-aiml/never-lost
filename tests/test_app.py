@@ -211,3 +211,17 @@ def test_page_is_never_reused_after_an_update():
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store" and "etag" not in r.headers and "last-modified" not in r.headers
     import re
     assert all(TestClient(app).get(f).status_code == 200 for f in re.findall(r'"(/assets/[^"]+)"', r.text))
+
+def test_live_key_works_and_never_sends_by_itself(shop):
+    rules = {k: v for k, v in shop.get("/api/settings").json().items()}
+    assert shop.put("/api/settings", json={**rules, "auto_send": True}).status_code == 200
+    ingest(shop); assert shop.get("/api/home").json()["totals"]["total"] == 1
+    key = {"key_id": "rzp_live_abc", "key_secret": "good"}
+    assert "Tick the box" in shop.put("/api/settings/razorpay", json=key).json()["detail"]
+    assert shop.put("/api/settings/razorpay", json={**key, "live_ok": True}).json() == {"mode": "live"}
+    me = shop.get("/api/me").json(); assert me["mode"] == "live" and me["connected"] and not me["auto_send"]
+    assert shop.get("/api/home").json()["totals"]["total"] == 0      # test payments stay out of live
+    assert shop.get("/api/settings").json()["hook_secret"] != rules["hook_secret"]      # old test updates are refused
+    ingest(shop, order="live1", contact="+919000000077"); c = first(shop)
+    shop.get("/api/cron", headers={"authorization": "Bearer cron-secret-cron-secret"}); assert first(shop)["messages"] == 0
+    assert shop.post(f"/api/cases/{c['id']}/send").status_code == 200 and first(shop)["messages"] == 1
