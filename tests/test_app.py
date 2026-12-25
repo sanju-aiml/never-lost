@@ -140,7 +140,7 @@ def test_recovery_code(shop):
     assert c.get("/api/me").status_code == 401 and n.post("/api/recover", json={"email": "r@x.in", "code": code, "password": "againagain"}).status_code == 400
 
 def test_csv_and_export(shop):
-    r = shop.post("/api/import", json={"text": 'name,phone,email,amount,item\nRavi,98765 43211,,"1,499",Shoes\n=cmd,,a@b.in,20,Pen\nBad,,,10,X'}).json(); assert r == {"added": 2, "skipped": [4]}
+    r = shop.post("/api/import", json={"text": 'name,phone,email,amount,item\nRavi,98765 43211,,"1,499",Shoes\n=cmd,,a@b.in,20,Pen\nBad,,,10,X'}).json(); assert r == {"added": 2, "already": 0, "skipped": [4]}
     assert "'=cmd" in shop.get("/api/export.csv").text
 
 def test_ledger_locked(shop):
@@ -250,3 +250,8 @@ def test_no_guess_is_shown_or_recorded(shop):
     assert all(o["rate"] is None for o in shop.get(f"/api/cases/{c['id']}").json()["options"])
     assert all(l["now"]["rate"] is None for l in shop.get("/api/reports").json()["learned"])
     assert [e["amount"] for e in shop.get("/api/ledger").json() if e["kind"] == "planned"] == [0]
+
+def test_same_file_twice_adds_nothing(shop):
+    f = lambda n: shop.post("/api/import", json={"text": f"name,phone,email,amount,item\n{n},,a@b.in,20,Pen\n{n},,a@b.in,30,Pen"}).json()
+    assert f("Ravi")["added"] == 2 and f("Ravi K") == {"added": 0, "already": 2, "skipped": []}
+    assert len(shop.get("/api/cases").json()["cases"]) == 2 and first(shop)["name"] == "Ravi K"

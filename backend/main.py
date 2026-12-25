@@ -195,7 +195,7 @@ def import_csv(b: Csv, u=Depends(me)):
     rows = list(csv.DictReader(io.StringIO(b.text.lstrip("\ufeff").strip())))
     if not rows or not {"amount", "item"} <= {(k or "").strip().lower() for k in rows[0]}: raise HTTPException(400, "The first line must name the columns: name, phone, email, amount, item.")
     if len(rows) > 500: raise HTTPException(400, "Import up to 500 rows at a time.")
-    added, bad = 0, []
+    added, again, bad = 0, 0, []
     with tx() as con:
         s = E.shop_of(con, u["shop_id"])
         for i, raw in enumerate(rows, 2):
@@ -203,8 +203,11 @@ def import_csv(b: Csv, u=Depends(me)):
             try: amount = round(float(r["amount"].replace(",", "").replace("₹", "")) * 100)
             except ValueError: amount = 0
             if not 100 <= amount <= 50_000_000 or not r.get("item") or not (E.clean_phone(r.get("phone")) or E.clean_email(r.get("email"))): bad.append(i); continue
-            E.add_case(con, s, "file", E.customer(con, s["id"], r.get("name"), r.get("phone"), r.get("email")), amount, r["item"], r.get("reason")); added += 1
-    return {"added": added, "skipped": bad}
+            who = E.customer(con, s["id"], r.get("name"), r.get("phone"), r.get("email"))
+            # The same customer, item and amount, not yet finished, means this row was imported before.
+            if con.execute("SELECT 1 FROM cases WHERE shop_id=%s AND mode=%s AND customer_id=%s AND amount=%s AND item=%s AND status NOT IN ('paid','elsewhere','lost')", (s["id"], s["mode"], who["id"], amount, r["item"][:120])).fetchone(): again += 1; continue
+            E.add_case(con, s, "file", who, amount, r["item"], r.get("reason")); added += 1
+    return {"added": added, "already": again, "skipped": bad}
 
 @app.get("/api/cases/{cid}")
 def case(cid: int, u=Depends(me)):

@@ -26,8 +26,8 @@ function Add({ onClose }: { onClose: () => void }) {
     <label>What they were buying<input required maxLength={120} {...set("item")} /></label><p className="hint">Only add people who tried to buy from you. Razorpay cannot check payments added by hand, so be sure this one is unpaid.</p><button className="btn" disabled={!!busy}>{busy ? "Adding" : "Add payment"}</button></form></Dialog>;
 }
 function File_({ onClose }: { onClose: () => void }) {
-  const [text, setText] = useState(""), [done, setDone] = useState<{ added: number; skipped: number[] } | null>(null), { busy, act } = useAct(), file = useRef<HTMLInputElement>(null);
-  return <Dialog title="Import a file" onClose={onClose}>{done ? <><p className="verdict good">{done.added} added.</p>{done.skipped.length > 0 && <p>Lines not added: {done.skipped.join(", ")}. Each needs an amount, an item, and a phone or email.</p>}</>
+  const [text, setText] = useState(""), [done, setDone] = useState<{ added: number; already: number; skipped: number[] } | null>(null), { busy, act } = useAct(), file = useRef<HTMLInputElement>(null);
+  return <Dialog title="Import a file" onClose={onClose}>{done ? <><p className="verdict good">{done.added} added.</p>{done.already > 0 && <p>{done.already} were already here, so they were not added twice.</p>}{done.skipped.length > 0 && <p>Lines not added: {done.skipped.join(", ")}. Each needs an amount, an item, and a phone or email.</p>}</>
     : <form onSubmit={(e) => { e.preventDefault(); act("file", async () => setDone(await api("/import", "POST", { text }))); }}><p>Choose a CSV file, or paste rows. The first line names the columns.</p><label className="sr" htmlFor="csv">CSV file</label><input id="csv" ref={file} type="file" accept=".csv,text/csv" onChange={async () => { const x = file.current?.files?.[0]; if (x) setText(await x.text()); }} />
       <label>Rows<textarea required rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder={"name,phone,email,amount,item\nRavi,9876543210,,1499,Running shoes"} /></label><button className="btn" disabled={!!busy || !text.trim()}>{busy ? "Importing" : "Import"}</button></form>}</Dialog>;
 }
