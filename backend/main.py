@@ -351,9 +351,18 @@ def save(b: Rules, u=Depends(owner)):
     return {}
 @app.put("/api/settings/razorpay")
 def connect(b: Keys, u=Depends(owner)):
-    key, secret = b.key_id.strip(), b.key_secret.strip(); mode = razorpay.mode_of(key)
+    key, secret = (re.sub(r"\s", "", x) for x in (b.key_id, b.key_secret))      # pasted text often brings spaces
+    if re.fullmatch(r"rzp_(test|live)_?", key): raise HTTPException(400, "The key ID is not complete. Copy all of it, including the letters after rzp_test_.")
+    if secret.startswith("rzp_"): raise HTTPException(400, "The key secret box has a key ID in it. The secret is the other value, and it does not start with rzp_.")
+    if "*" in secret or "•" in secret: raise HTTPException(400, "This is a hidden copy of the secret. Razorpay shows the real one only when you generate the key, so generate a new one.")
+    mode = razorpay.mode_of(key)
     if mode == "live" and not b.live_ok: raise HTTPException(400, "This is a live key. Tick the box to confirm that real customers will get messages.")
-    razorpay.Client(key, secret).test()
+    try: razorpay.Client(key, secret).test()
+    except razorpay.RazorpayError as e:
+        print("razorpay connect failed:", mode, "secret length", len(secret), "-", e)      # never log the secret
+        if "rejected" in str(e):
+            raise HTTPException(400, f"Razorpay did not accept this key ID and secret together. The secret you entered has {len(secret)} characters. Generate a new test key and copy both values from that same screen.")
+        raise
     with tx() as con:
         s = E.shop_of(con, u["shop_id"])
         # Changing to live always starts with sending by hand.

@@ -155,3 +155,14 @@ def test_cron_and_pages(shop):
     c = first(shop); assert shop.get(f"/api/cases/{c['id']}/whatsapp").status_code == 400
     shop.post(f"/api/cases/{c['id']}/later", json={"days": 2}); assert first(shop)["status"] == "scheduled"
     shop.post(f"/api/cases/{c['id']}/close", json={"paid": False}); assert first(shop)["status"] == "stopped"
+
+@pytest.mark.parametrize("key,secret,say", [("rzp_test_", "x", "not complete"), ("rzp_test_abc", "rzp_test_abc", "key ID in it"), ("rzp_test_abc", "****abc", "hidden copy"), ("hello", "x", "not a Razorpay key"), ("rzp_test_bad", "bad", "did not accept")])
+def test_connect_explains_mistakes(shop, monkeypatch, key, secret, say):
+    if secret == "bad":
+        def no(self): raise engine.RazorpayError("Razorpay rejected this key.")
+        monkeypatch.setattr(engine.Client, "test", no)
+    r = shop.put("/api/settings/razorpay", json={"key_id": key, "key_secret": secret})
+    assert r.status_code >= 400 and say in r.json()["detail"]
+
+def test_connect_ignores_pasted_spaces(shop):
+    assert shop.put("/api/settings/razorpay", json={"key_id": " rzp_test_abc\n", "key_secret": " good "}).status_code == 200
